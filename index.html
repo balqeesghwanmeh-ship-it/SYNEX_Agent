@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>SYNEX - وكيل التخطيط المكاني للتشجير والطاقة الهيدروليكية</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f3; color: #1e293b; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { color: #0f766e; margin-top: 0; border-bottom: 2px solid #ccfbf1; padding-bottom: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 15px; }
+        label { display: block; font-weight: bold; font-size: 0.9em; margin-bottom: 5px; color: #334155; }
+        input { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+        button { background: #0f766e; color: white; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-size: 1em; font-weight: bold; }
+        button:hover { background: #115e59; }
+        .btn-approve { background: #16a34a; margin-left: 10px; }
+        .btn-reject { background: #dc2626; }
+        .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-top: 20px; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.85em; font-weight: bold; background: #fef3c7; color: #b45309; }
+        .badge.approved { background: #dcfce7; color: #15803d; }
+        .badge.rejected { background: #fee2e2; color: #b91c1c; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9em; }
+        th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: center; }
+        th { background: #e2e8f0; }
+        pre { white-space: pre-wrap; font-family: inherit; background: #fff; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🌱 وكيل SYNEX للتشجير الذكي وكفاءة الضخ الهيدروليكي</h1>
+    <div class="grid">
+        <div><label>اسم المنطقة</label><input id="region" value="غابات دبين - عجلون"></div>
+        <div><label>خط العرض (Latitude)</label><input id="lat" type="number" step="0.0001" value="32.2420"></div>
+        <div><label>خط الطول (Longitude)</label><input id="lon" type="number" step="0.0001" value="35.8383"></div>
+        <div><label>ميزانية المياه (م³)</label><input id="water" type="number" value="8500"></div>
+        <div><label>عدد الأشجار المستهدف</label><input id="trees" type="number" value="12500"></div>
+    </div>
+    <button onclick="runAgent()">🚀 تشغيل الوكيل وتحليل المواقع</button>
+
+    <div id="resultArea" class="card" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>تقرير الوكيل الذكي (رقم الخطة: <span id="planId"></span>)</h3>
+            <span id="statusBadge" class="badge">بانتظار الموافقة البشرية</span>
+        </div>
+        <p id="summaryMetrics" style="font-weight:bold; color:#0f766e;"></p>
+        <table>
+            <thead>
+                <tr><th>الموقع</th><th>الارتفاع (م)</th><th>الرفع الكلي H (م)</th><th>الأشجار</th><th>الطاقة (kWh)</th><th>التكلفة (JOD)</th></tr>
+            </thead>
+            <tbody id="sitesTable"></tbody>
+        </table>
+        <h4>تحليل وتوصية الذكاء الاصطناعي:</h4>
+        <pre id="agentReasoning"></pre>
+        <div id="approvalGate" style="margin-top:15px; padding-top:15px; border-top:1px dashed #94a3b8;">
+            <p><strong>⚠️ نقطة توقف إجبارية (Human-in-the-Loop):</strong> هل تعتمد هذه الخطة لتوليد ملف التنفيذ المكاني (GeoJSON)؟</p>
+            <button class="btn-approve" onclick="decide('APPROVE')">✅ موافقة وتصدير GeoJSON</button>
+            <button class="btn-reject" onclick="decide('REJECT')">❌ رفض الخطة</button>
+        </div>
+        <p id="finalActionMsg" style="font-weight:bold; margin-top:15px;"></p>
+    </div>
+</div>
+
+<script>
+let currentPlanId = "";
+async function runAgent() {
+    document.getElementById("resultArea").style.display = "block";
+    document.getElementById("agentReasoning").innerText = "⏳ جاري الاتصال بـ Open-Meteo API وجيميناي لتحليل الارتفاعات وطاقة الضخ...";
+    document.getElementById("finalActionMsg").innerText = "";
+    document.getElementById("approvalGate").style.display = "block";
+    const badge = document.getElementById("statusBadge");
+    badge.className = "badge"; badge.innerText = "بانتظار الموافقة البشرية";
+
+    const payload = {
+        region_name: document.getElementById("region").value,
+        center_lat: parseFloat(document.getElementById("lat").value),
+        center_lon: parseFloat(document.getElementById("lon").value),
+        water_budget_m3: parseFloat(document.getElementById("water").value),
+        target_trees: parseInt(document.getElementById("trees").value)
+    };
+
+    const res = await fetch("http://127.0.0.1:8000/api/plan", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    currentPlanId = data.plan_id;
+    document.getElementById("planId").innerText = currentPlanId;
+    document.getElementById("agentReasoning").innerText = data.agent_reasoning;
+
+    const d = data.data;
+    document.getElementById("summaryMetrics").innerText =
+        `الأشجار الموزعة: ${d.allocated_trees} | إجمالي طاقة الضخ: ${d.total_energy_kwh} kWh | التكلفة: ${d.total_cost_jod} دينار | الكربون المحتجز (10 سنوات): ${d.estimated_carbon_tco2e} طن`;
+
+    const tbody = document.getElementById("sitesTable");
+    tbody.innerHTML = "";
+    d.accepted_sites.forEach(s => {
+        tbody.innerHTML += `<tr><td>${s.id}</td><td>${s.elevation_m}</td><td>${s.h_total_m}</td><td>${s.allocated_trees}</td><td>${s.energy_kwh}</td><td>${s.cost_jod}</td></tr>`;
+    });
+}
+
+async function decide(decision) {
+    const res = await fetch("http://127.0.0.1:8000/api/approve", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ plan_id: currentPlanId, decision: decision })
+    });
+    const data = await res.json();
+    const badge = document.getElementById("statusBadge");
+    document.getElementById("approvalGate").style.display = "none";
+    if (data.status === "APPROVED") {
+        badge.className = "badge approved"; badge.innerText = "معتمدة ومنفذة";
+        document.getElementById("finalActionMsg").style.color = "#15803d";
+    } else {
+        badge.className = "badge rejected"; badge.innerText = "مرفوضة";
+        document.getElementById("finalActionMsg").style.color = "#b91c1c";
+    }
+    document.getElementById("finalActionMsg").innerText = data.message;
+}
+</script>
+</body>
+</html>
