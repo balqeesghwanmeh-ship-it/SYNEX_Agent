@@ -1,4 +1,5 @@
 import os
+from fastapi.responses import FileResponse
 import json
 import sqlite3
 import uuid
@@ -160,3 +161,9 @@ def approve_plan(req: ApproveRequest):
         "geojson_file": output_filename,
         "geojson_content": geojson_output,
     }
+@app.get("/api/download/{plan_id}")
+def download_geojson(plan_id: str):
+    filename = f"afforestation_plan_{plan_id}.geojson"
+    if not os.path.exists(filename):
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(path=filename, filename=filename, media_type="application/geo+json")

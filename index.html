@@ -98,20 +98,36 @@ async function runAgent() {
 
 async function decide(decision) {
     const res = await fetch("http://127.0.0.1:8000/api/approve", {
-        method: "POST", headers: {"Content-Type": "application/json"},
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan_id: currentPlanId, decision: decision })
     });
     const data = await res.json();
     const badge = document.getElementById("statusBadge");
+    const msgBox = document.getElementById("finalActionMsg");
     document.getElementById("approvalGate").style.display = "none";
+
     if (data.status === "APPROVED") {
-        badge.className = "badge approved"; badge.innerText = "معتمدة ومنفذة";
-        document.getElementById("finalActionMsg").style.color = "#15803d";
+        badge.className = "badge approved";
+        badge.innerText = "معتمدة ومنفذة";
+        msgBox.style.color = "#15803d";
+        msgBox.innerHTML = `
+            <p>${data.message || "تم اعتماد الخطة وتوليد ملف الخريطة بنجاح."}</p>
+            <a href="http://127.0.0.1:8000/api/download/${currentPlanId}" 
+               download="${data.geojson_file || 'plan.geojson'}"
+               style="display:inline-block; margin-top:12px; padding:10px 20px; background-color:#15803d; color:#ffffff; text-decoration:none; border-radius:6px; font-weight:bold;">
+               ⬇️ تحميل ملف الخطة الهندسية (${data.geojson_file || 'GeoJSON'})
+            </a>
+        `;
+    } else if (data.status === "REJECTED") {
+        badge.className = "badge rejected";
+        badge.innerText = "مرفوضة";
+        msgBox.style.color = "#b91c1c";
+        msgBox.innerText = data.message || "تم رفض الخطة وإيقاف التنفيذ.";
     } else {
-        badge.className = "badge rejected"; badge.innerText = "مرفوضة";
-        document.getElementById("finalActionMsg").style.color = "#b91c1c";
+        msgBox.style.color = "#b91c1c";
+        msgBox.innerText = "خطأ: " + (data.detail || "تعذر تنفيذ الطلب، تأكد من تشغيل السيرفر.");
     }
-    document.getElementById("finalActionMsg").innerText = data.message;
 }
 </script>
 </body>
