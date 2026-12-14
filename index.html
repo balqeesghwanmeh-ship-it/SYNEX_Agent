@@ -3,10 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <title>SYNEX - وكيل التخطيط المكاني للتشجير والطاقة الهيدروليكية</title>
+    <!-- مكتبة Leaflet للخرائط التفاعلية الفضائية -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f3; color: #1e293b; margin: 0; padding: 20px; }
-        .container { max-width: 900px; margin: auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
-        h1 { color: #0f766e; margin-top: 0; border-bottom: 2px solid #ccfbf1; padding-bottom: 10px; }
+        .container { max-width: 1050px; margin: auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { color: #0f766e; margin-top: 0; border-bottom: 2px solid #ccfbf1; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .sat-status { font-size: 0.45em; background: #dcfce7; color: #15803d; padding: 6px 12px; border-radius: 20px; font-weight: bold; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 15px; }
         label { display: block; font-weight: bold; font-size: 0.9em; margin-bottom: 5px; color: #334155; }
         input { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
@@ -21,12 +25,39 @@
         table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9em; }
         th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: center; }
         th { background: #e2e8f0; }
-        pre { white-space: pre-wrap; font-family: inherit; background: #fff; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; }
+
+        #agentReasoning {
+            font-family: inherit;
+            background: #fff;
+            padding: 16px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        .map-wrapper { position: relative; margin-top: 18px; border-radius: 10px; overflow: hidden; border: 2px solid #0f766e; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
+        #satelliteMap { height: 400px; width: 100%; z-index: 1; }
+        .map-overlay-label {
+            position: absolute; top: 10px; right: 10px; z-index: 1000;
+            background: rgba(15, 23, 42, 0.85); color: #fff; padding: 6px 12px;
+            border-radius: 6px; font-size: 0.82em; pointer-events: none;
+        }
+        .map-legend {
+            display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+            background: #f1f5f9; padding: 10px 15px; font-size: 0.85em; font-weight: bold; border-top: 1px solid #cbd5e1;
+        }
+        .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
+        .site-tooltip { font-family: 'Segoe UI', Tahoma, sans-serif; font-weight: bold; font-size: 11px; direction: rtl; }
     </style>
 </head>
 <body>
 <div class="container">
-    <h1>🌱 وكيل SYNEX للتشجير الذكي وكفاءة الضخ الهيدروليكي</h1>
+    <h1>
+        <span>🌱 وكيل SYNEX للتشجير الذكي وكفاءة الضخ الهيدروليكي</span>
+        <span class="sat-status">● متصل بخرائط الأقمار الصناعية التفاعلية</span>
+    </h1>
+
     <div class="grid">
         <div><label>اسم المنطقة</label><input id="region" value="غابات دبين - عجلون"></div>
         <div><label>خط العرض (Latitude)</label><input id="lat" type="number" step="0.0001" value="32.2420"></div>
@@ -35,6 +66,17 @@
         <div><label>عدد الأشجار المستهدف</label><input id="trees" type="number" value="12500"></div>
     </div>
     <button onclick="runAgent()">🚀 تشغيل الوكيل وتحليل المواقع</button>
+
+    <!-- الخريطة الفضائية الحية -->
+    <div class="map-wrapper">
+        <div class="map-overlay-label" id="mapLabel">🛰️ عرض قمر صناعي حي — غابات دبين - عجلون (32.2420, 35.8383)</div>
+        <div id="satelliteMap"></div>
+        <div class="map-legend">
+            <span><span class="legend-dot" style="background:#22c55e;"></span>موقع مقبول ومُخصص للتشجير</span>
+            <span><span class="legend-dot" style="background:#f59e0b;"></span>موقع مقبول كاحتياطي (0 شجرة)</span>
+            <span><span class="legend-dot" style="background:#ef4444;"></span>موقع مرفوض هندسياً (انحدار/رطوبة)</span>
+        </div>
+    </div>
 
     <div id="resultArea" class="card" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -49,9 +91,13 @@
             <tbody id="sitesTable"></tbody>
         </table>
         <h4>تحليل وتوصية الذكاء الاصطناعي:</h4>
-        <pre id="agentReasoning"></pre>
+        <div id="agentReasoning"></div>
         <div id="approvalGate" style="margin-top:15px; padding-top:15px; border-top:1px dashed #94a3b8;">
             <p><strong>⚠️ نقطة توقف إجبارية (Human-in-the-Loop):</strong> هل تعتمد هذه الخطة لتوليد ملف التنفيذ المكاني (GeoJSON)؟</p>
+            <div style="margin: 12px 0; max-width: 400px;">
+                <label for="supervisorEmail">إيميل المشرف لاستلام الخطة وأمر العمل الرسمي (اختياري):</label>
+                <input id="supervisorEmail" type="email" placeholder="example@gmail.com">
+            </div>
             <button class="btn-approve" onclick="decide('APPROVE')">✅ موافقة وتصدير GeoJSON</button>
             <button class="btn-reject" onclick="decide('REJECT')">❌ رفض الخطة</button>
         </div>
@@ -61,7 +107,43 @@
 
 <script>
 let currentPlanId = "";
+
+const map = L.map('satelliteMap').setView([32.2420, 35.8383], 13);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri &mdash; Satellite Imagery',
+    maxZoom: 18
+}).addTo(map);
+
+let sitesLayer = L.layerGroup().addTo(map);
+
+// تنظيف شامل لرموز Markdown و LaTeX وتصحيح الأخطاء الإملائية الشائعة
+function formatCleanText(text) {
+    if (!text) return "";
+    return text
+        .replace(/بصفلي/g, 'بصفتي')                 // تصحيح الخطأ الإملائي
+        .replace(/\\text\{([^}]*)\}/g, '$1')        // إزالة \text{...} مع الإبقاء على الكلمة
+        .replace(/\\circ/g, '°')                     // تحويل \circ إلى °
+        .replace(/\^\\circ/g, '°')                   // تحويل ^\circ إلى °
+        .replace(/\^3/g, '³')                        // تحويل ^3 إلى ³
+        .replace(/\\%/g, '%')                        // تحويل \% إلى %
+        .replace(/H_\{total\}/g, 'H<sub>total</sub>')
+        .replace(/CO_2e/g, 'CO₂e')
+        .replace(/tCO_2e/g, 'tCO₂e')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/^###\s*(.*)$/gm, '<h4 style="color:#0f766e; margin:14px 0 6px;">$1</h4>')
+        .replace(/^---$/gm, '<hr style="border:none; border-top:1px solid #cbd5e1; margin:12px 0;">')
+        .replace(/[\\$*{}]/g, '');                   // إزالة أي رمز \, $, *, {, } متبقٍ
+}
+
 async function runAgent() {
+    const regionName = document.getElementById("region").value;
+    const centerLat = parseFloat(document.getElementById("lat").value);
+    const centerLon = parseFloat(document.getElementById("lon").value);
+
+    map.flyTo([centerLat, centerLon], 13, { duration: 1.5 });
+    document.getElementById("mapLabel").innerText = `🛰️ عرض قمر صناعي حي — ${regionName} (${centerLat.toFixed(4)}, ${centerLon.toFixed(4)})`;
+    sitesLayer.clearLayers();
+
     document.getElementById("resultArea").style.display = "block";
     document.getElementById("agentReasoning").innerText = "⏳ جاري الاتصال بـ Open-Meteo API وجيميناي لتحليل الارتفاعات وطاقة الضخ...";
     document.getElementById("finalActionMsg").innerText = "";
@@ -70,9 +152,9 @@ async function runAgent() {
     badge.className = "badge"; badge.innerText = "بانتظار الموافقة البشرية";
 
     const payload = {
-        region_name: document.getElementById("region").value,
-        center_lat: parseFloat(document.getElementById("lat").value),
-        center_lon: parseFloat(document.getElementById("lon").value),
+        region_name: regionName,
+        center_lat: centerLat,
+        center_lon: centerLon,
         water_budget_m3: parseFloat(document.getElementById("water").value),
         target_trees: parseInt(document.getElementById("trees").value)
     };
@@ -83,7 +165,7 @@ async function runAgent() {
     const data = await res.json();
     currentPlanId = data.plan_id;
     document.getElementById("planId").innerText = currentPlanId;
-    document.getElementById("agentReasoning").innerText = data.agent_reasoning;
+    document.getElementById("agentReasoning").innerHTML = formatCleanText(data.agent_reasoning);
 
     const d = data.data;
     document.getElementById("summaryMetrics").innerText =
@@ -91,16 +173,65 @@ async function runAgent() {
 
     const tbody = document.getElementById("sitesTable");
     tbody.innerHTML = "";
-    d.accepted_sites.forEach(s => {
+
+    const offsets = [[0.008, 0.006], [-0.007, 0.010], [-0.010, -0.008], [0.009, -0.009]];
+
+    // 1. رسم المواقع المقبولة والاحتياطية (A, B, C)
+    (d.accepted_sites || []).forEach((s, idx) => {
         tbody.innerHTML += `<tr><td>${s.id}</td><td>${s.elevation_m}</td><td>${s.h_total_m}</td><td>${s.allocated_trees}</td><td>${s.energy_kwh}</td><td>${s.cost_jod}</td></tr>`;
+
+        const siteLat = s.lat || (centerLat + offsets[idx % offsets.length][0]);
+        const siteLon = s.lon || (centerLon + offsets[idx % offsets.length][1]);
+        const hasTrees = s.allocated_trees > 0;
+        const color = hasTrees ? "#22c55e" : "#f59e0b";
+        const statusText = hasTrees ? "مقبول ومُخصص" : "احتياطي (0 شجرة)";
+
+        L.circle([siteLat, siteLon], {
+            color: color, fillColor: color, fillOpacity: 0.4, radius: 280
+        }).bindTooltip(`${s.id}: ${hasTrees ? s.allocated_trees + ' شجرة' : 'احتياطي'}`, {
+            permanent: true, direction: 'top', className: 'site-tooltip'
+        }).bindPopup(`
+            <div dir="rtl" style="font-family:inherit; text-align:right;">
+                <strong style="color:${color};">${s.id} (${statusText})</strong><br>
+                الارتفاع: ${s.elevation_m} م<br>
+                الرفع الكلي H: ${s.h_total_m} م<br>
+                الأشجار الموزعة: <b>${s.allocated_trees}</b><br>
+                الطاقة: ${s.energy_kwh} kWh<br>
+                التكلفة: ${s.cost_jod} دينار
+            </div>
+        `).addTo(sitesLayer);
+    });
+
+    // 2. رسم المواقع المرفوضة (مثل Site-D) إن وُجدت
+    (d.rejected_sites || []).forEach((s, idx) => {
+        const siteLat = s.lat || (centerLat + 0.011);
+        const siteLon = s.lon || (centerLon - 0.011);
+        const color = "#ef4444";
+
+        L.circle([siteLat, siteLon], {
+            color: color, fillColor: color, fillOpacity: 0.45, radius: 280
+        }).bindTooltip(`${s.id}: مرفوض`, {
+            permanent: true, direction: 'top', className: 'site-tooltip'
+        }).bindPopup(`
+            <div dir="rtl" style="font-family:inherit; text-align:right;">
+                <strong style="color:${color};">${s.id} (مرفوض هندسياً)</strong><br>
+                الارتفاع: ${s.elevation_m || '—'} م<br>
+                السبب: ${s.reason || 'تجاوز حد الانحدار أو انخفاض الرطوبة'}
+            </div>
+        `).addTo(sitesLayer);
     });
 }
 
 async function decide(decision) {
+    const emailInput = document.getElementById("supervisorEmail").value.trim();
     const res = await fetch("http://127.0.0.1:8000/api/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan_id: currentPlanId, decision: decision })
+        body: JSON.stringify({
+            plan_id: currentPlanId,
+            decision: decision,
+            recipient_email: emailInput || null
+        })
     });
     const data = await res.json();
     const badge = document.getElementById("statusBadge");
